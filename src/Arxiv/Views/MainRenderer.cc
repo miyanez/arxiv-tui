@@ -691,8 +691,12 @@ bool ArxivApp::HandleGlobalEvent(ftxui::Event event) {
     if (key_bindings.matches(event, KeyBindings::Action::OpenInBrowser)) {
         auto links = core.GetLinksToOpen();
         for (const auto& url : links) {
-            // No shell: the link is passed to xdg-open as a single argument.
+            // No shell: the link is passed to the opener as a single argument.
+#ifdef __APPLE__
+            Process::SpawnDetached({"open", url});
+#else
             Process::SpawnDetached({"xdg-open", url});
+#endif
             spdlog::info("open_in_browser url={}", url);
         }
         if (!links.empty()) {

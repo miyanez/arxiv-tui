@@ -11,8 +11,19 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 
 #include "spdlog/spdlog.h"
+
+// macOS has neither SOCK_CLOEXEC nor MSG_NOSIGNAL: set close-on-exec with
+// fcntl and suppress SIGPIPE per socket with SO_NOSIGPIPE instead.
+#ifndef SOCK_CLOEXEC
+#define ARXIV_NO_SOCK_CLOEXEC 1
+#define SOCK_CLOEXEC 0
+#endif
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
 
 extern char** environ;
 
@@ -77,6 +88,14 @@ int RunWithInput(const std::vector<std::string>& argv, const std::string& input)
     int sv[2];
     if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0)
         return -1;
+#ifdef ARXIV_NO_SOCK_CLOEXEC
+    ::fcntl(sv[0], F_SETFD, FD_CLOEXEC);
+    ::fcntl(sv[1], F_SETFD, FD_CLOEXEC);
+#endif
+#ifdef SO_NOSIGPIPE
+    int on = 1;
+    ::setsockopt(sv[0], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
     pid_t pid = spawn(argv, sv[1]);
     ::close(sv[1]);
     if (pid < 0) {
